@@ -1,10 +1,12 @@
+import { armTimer, type ArmedPhase } from "../events/timers.js";
 import type { GameEventEnvelope } from "@el-pueblo/engine";
 import { createRng, decide, replay, type Catalog, type Command } from "@el-pueblo/engine";
 import { AppError, ConcurrencyError } from "../errors.js";
 import type { KeyedQueue } from "../concurrency/keyedQueue.js";
 import { initialState } from "../state/initialState.js";
+import { recordDeaths } from "../state/recordDeaths.js";
 import type { Broadcaster, CatalogSource, Clock, EventLog, MatchStore, PlayerStore, Scheduler, Security } from "../ports.js";
-import { modeOf, phaseDelayMs } from "../timing.js";
+import { modeOf, phaseDelayFor } from "../timing.js";
 
 export interface SubmitCommandDeps {
   matches: MatchStore;
@@ -16,9 +18,34 @@ export interface SubmitCommandDeps {
   security: Security;
   queue: KeyedQueue;
   scheduler: Scheduler;
-  advance: (matchId: string) => Promise<void>;
+  advance: (matchId: string, armed?: ArmedPhase) => Promise<void>;
   /** Narración asíncrona de los eventos publicados. No se espera. */
   afterEvents?: (matchId: string, events: GameEventEnvelope[]) => void;
+}
+
+/** Comandos que solo emite el servidor: un cliente no puede iniciar la partida ni forzar el paso de fase. */
+const SERVER_ONLY = new Set<Command["type"]>(["game.start", "timer.expired"]);
+
+/** Jugador que actúa con el comando, si el comando lo indica. */
+function actorOf(command: Command): string | undefined {
+  switch (command.type) {
+    case "vote":
+    case "judgement.vote":
+      return command.voterId;
+    case "night.action.cancel":
+      return command.actorId;
+    case "will.write":
+      return command.playerId;
+    case "death.note.write":
+      return command.actorId;
+    case "day.action":
+    case "night.action":
+      return command.actorId;
+    case "chat.send":
+      return command.senderId;
+    default:
+      return undefined;
+  }
 }
 
 export interface SubmitCommandInput {
@@ -43,12 +70,16 @@ export function submitCommand(deps: SubmitCommandDeps) {
       const player = await deps.players.findByTokenHash(match.id, deps.security.hashToken(input.token));
       if (!player) throw new AppError("forbidden", "Token no válido para esta partida");
 
+      if (SERVER_ONLY.has(input.command.type)) throw new AppError("forbidden", "Comando reservado al servidor");
+      const actor = actorOf(input.command);
+      if (actor !== undefined && actor !== player.id) throw new AppError("forbidden", "No puedes actuar por otro jugador");
+
       if (match.status !== "playing") throw new AppError("invalid_state", "La partida no está en curso");
 
       const catalog = await loadCatalog();
-      const history = await deps.events.read(match.id);
+      const timed = await deps.events.readTimed(match.id);
       const roster = await deps.players.listByMatch(match.id);
-      const state = replay(initialState(match, roster), history);
+      const state = replay(initialState(match, roster), timed.map((t) => t.event));
 
       // Determinista: misma semilla y misma posición en el registro, mismo resultado.
       const rng = createRng(match.seed + state.seq);
@@ -61,17 +92,21 @@ export function submitCommand(deps: SubmitCommandDeps) {
         if (error instanceof ConcurrencyError) throw new AppError("conflict", error.message);
         throw error;
       }
+      await recordDeaths(deps.players, roster, decision.value);
       const ended = decision.value.some((e) => e.type === "game.ended");
       if (ended) {
-        await deps.matches.update({ ...match, status: "finished" });
+        await deps.matches.update({ ...match, status: "finished", endedAt: deps.clock.now() });
         deps.scheduler.cancel(match.id);
       }
       await deps.broadcaster.publish(match.id, decision.value);
       deps.afterEvents?.(match.id, decision.value);
       const phaseStart = decision.value.filter((e) => e.type === "phase.started").at(-1);
       if (phaseStart?.type === "phase.started" && !ended) {
-        const delay = phaseDelayMs(await loadCatalog(), modeOf(match.config), phaseStart.payload.phase);
-        if (delay !== null) deps.scheduler.schedule(match.id, delay, () => void deps.advance(match.id));
+        const delay = phaseDelayFor(
+          await loadCatalog(), modeOf(match.config), phaseStart.payload.phase, phaseStart.payload.dayNumber, timed,
+        );
+        const armed: ArmedPhase = { phase: phaseStart.payload.phase, dayNumber: phaseStart.payload.dayNumber };
+        if (delay !== null) armTimer(deps.scheduler, { key: match.id, matchId: match.id, label: "fase" }, delay, () => deps.advance(match.id, armed));
       }
       return { events: decision.value };
     });

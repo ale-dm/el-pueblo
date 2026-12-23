@@ -1,30 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { abilityLabel, eventLine } from "./text.js";
-import type { GameEvent } from "../types.js";
+import { CHOICE_LABEL, HYPNOSIS_TEXT, abilityLabel } from "./text.js";
 
-const nick = (id: string) => ({ a: "Ana", b: "Bea" })[id as "a" | "b"] ?? "?";
-const ev = (type: string, payload: Record<string, unknown>): GameEvent => ({
-  seq: 1, type, payload, visibility: "public", audiencePlayerId: null,
-});
-
-describe("textos del registro", () => {
-  it("una muerte nombra a la persona y la causa", () => {
-    expect(eventLine(ev("player.killed", { playerId: "b", cause: "mafia", roleKey: null }), nick)).toBe("Bea ha sido asesinado por la Mafia");
-  });
-
-  it("un voto con objetivo y una abstención", () => {
-    expect(eventLine(ev("vote.cast", { voterId: "a", targetId: "b" }), nick)).toBe("Ana vota a Bea");
-    expect(eventLine(ev("vote.cast", { voterId: "a", targetId: null }), nick)).toBe("Ana se abstiene");
-  });
-
-  it("el veredicto se traduce a culpable o inocente", () => {
-    expect(eventLine(ev("trial.verdict", { defendantId: "b", verdict: "guilty" }), nick)).toContain("culpable");
-  });
-
-  it("los eventos internos no aparecen en el registro", () => {
-    expect(eventLine(ev("judgement.cast", { voterId: "a", verdict: "guilty" }), nick)).toBeNull();
-  });
-
+describe("textos", () => {
   it("las habilidades tienen nombre en español y, si no, se muestra la clave", () => {
     expect(abilityLabel("heal")).toBe("Curar");
     expect(abilityLabel("desconocida")).toBe("desconocida");
@@ -36,5 +13,21 @@ describe("roles en español", () => {
   it("cada rol del MVP tiene su descripción", () => {
     expect(Object.keys(ROLE_BLURB)).toHaveLength(30);
     expect(Object.values(ROLE_BLURB).every((t) => t.length > 10)).toBe(true);
+  });
+});
+
+describe("Hypnotist: textos de las opciones del MVP (wiki: Hypnotist.md:232-258)", () => {
+  it("cada opción nueva se lee con su frase en español", () => {
+    expect(HYPNOSIS_TEXT.transported).toBe("Fuiste transportado a otro lugar.");
+    expect(HYPNOSIS_TEXT.fought_off).toBe("Te atacaron, pero alguien rechazó a tu atacante.");
+    expect(HYPNOSIS_TEXT.trap_triggered).toBe("¡Has activado una trampa!");
+    expect(HYPNOSIS_TEXT.trap_saved).toBe("Te atacaron, pero una trampa te salvó.");
+    expect(HYPNOSIS_TEXT.trap_healed).toBe("Una trampa te atacó, pero alguien te curó.");
+  });
+
+  it("cada opción nueva tiene su etiqueta en la elección", () => {
+    for (const k of ["transported", "fought_off", "trap_triggered", "trap_saved", "trap_healed"]) {
+      expect(CHOICE_LABEL[k]).toBeTruthy();
+    }
   });
 });

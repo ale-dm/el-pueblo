@@ -120,7 +120,7 @@ export const roleInteractions = pgTable(
   ],
 );
 
-// Duración de cada fase por modo (data/game_config.json). seconds null = no aplica (p. ej. Día 1 en Rapid ToS 2).
+// Duración de cada fase por modo (data/game_config.json). seconds null = no aplica.
 export const phaseTimings = pgTable(
   "phase_timings",
   {
@@ -173,7 +173,7 @@ export const wikiPages = pgTable(
     pageId: integer("page_id"),
     isRedirect: boolean("is_redirect").notNull().default(false),
     redirectTarget: text("redirect_target"),
-    // ToS, ToS 2, TiS, BToS... o null si no lleva etiqueta de versión.
+    // ToS, TiS, BToS... o null si no lleva etiqueta de versión (la fase 1 no incluye ToS 2).
     versionTag: text("version_tag"),
     // true si la página está en el alcance ToS 1 (la que se usa para el juego).
     inScope: boolean("in_scope").notNull().default(false),
@@ -222,6 +222,8 @@ export const matches = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     startedAt: timestamp("started_at", { withTimezone: true }),
     endedAt: timestamp("ended_at", { withTimezone: true }),
+    // Fin de la elección de nombres antes de repartir (solo en la sala de espera). Null fuera de esa fase.
+    namingEndsAt: timestamp("naming_ends_at", { withTimezone: true }),
   },
   (t) => [
     // Un código de sala solo puede estar en uso por una partida activa a la vez.
@@ -250,12 +252,15 @@ export const matchPlayers = pgTable(
     // Solo se guarda el hash SHA-256 del token de reconexión; el token nunca se persiste en claro.
     reconnectTokenHash: text("reconnect_token_hash").notNull(),
     connected: boolean("connected").notNull().default(true),
+    // Jugadores controlados por el servidor. Su token no sale nunca del servidor.
+    isBot: boolean("is_bot").notNull().default(false),
     joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
     leftAt: timestamp("left_at", { withTimezone: true }),
   },
   (t) => [
     uniqueIndex("match_players_seat_uidx").on(t.matchId, t.seat),
-    uniqueIndex("match_players_nick_uidx").on(t.matchId, t.nick),
+    // Sin repetidos entre los nombres ya elegidos; el vacío (esperando elegir nombre) no cuenta.
+    uniqueIndex("match_players_nick_uidx").on(t.matchId, t.nick).where(sql`${t.nick} <> ''`),
     check("match_players_seat_range", sql`${t.seat} between 1 and 15`),
   ],
 );

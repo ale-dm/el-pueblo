@@ -1,4 +1,4 @@
-import type { GameEvent, Phase } from "../types.js";
+import type { Phase } from "../types.js";
 
 export const PHASE_LABEL: Record<Phase, string> = {
   day_1: "Primer día",
@@ -13,7 +13,41 @@ export const PHASE_LABEL: Record<Phase, string> = {
 
 export const isNight = (phase: Phase) => phase === "night";
 
-export const CHANNEL_LABEL = { public: "Plaza", mafia: "Mafia", dead: "Ultratumba" } as const;
+export const CHANNEL_LABEL = { public: "Plaza", mafia: "Mafia", dead: "Ultratumba", whisper: "Susurro", jail: "Prisión", seance: "Sesión" } as const;
+
+/**
+ * Mensajes que puede plantar el Hypnotist, como los lee quien los recibe. Textos de la wiki (Hypnotist.md:232-256),
+ * traducidos: "You were attacked but someone nursed you back to health!", "You were attacked but someone protected
+ * you!", "Someone occupied your night. You were Roleblocked!" y su versión de inmunidad.
+ */
+export const HYPNOSIS_TEXT: Record<string, string> = {
+  attacked: "Te atacaron, pero alguien te curó.",
+  protected: "Te atacaron, pero alguien te protegió.",
+  roleblocked: "Alguien ocupó tu noche: ¡fuiste bloqueado!",
+  roleblock_immune: "Alguien intentó bloquearte, pero eres inmune.",
+  // Wiki (Hypnotist.md:232): "You were Transported to another location."
+  transported: "Fuiste transportado a otro lugar.",
+  // Wiki (Hypnotist.md:238): "You were attacked but someone fought off your attacker!"
+  fought_off: "Te atacaron, pero alguien rechazó a tu atacante.",
+  // Wiki (Hypnotist.md:254): "You triggered a trap!"
+  trap_triggered: "¡Has activado una trampa!",
+  // Wiki (Hypnotist.md:256): "You were attacked but a trap saved you!"
+  trap_saved: "Te atacaron, pero una trampa te salvó.",
+  // Wiki (Hypnotist.md:258): "A trap attacked you but someone nursed you back to health!"
+  trap_healed: "Una trampa te atacó, pero alguien te curó.",
+};
+
+/** Opciones de elección de una habilidad: mensajes en español, roles en inglés. */
+export const CHOICE_LABEL: Record<string, string> = {
+  attacked: "Ser atacado",
+  protected: "Ser protegido",
+  roleblocked: "Ser bloqueado",
+  transported: "Ser transportado",
+  fought_off: "Ser atacado y que alguien rechace al atacante",
+  trap_triggered: "Activar una trampa",
+  trap_saved: "Ser atacado y que una trampa te salve",
+  trap_healed: "Ser atacado por una trampa y que alguien te cure",
+};
 
 const ABILITY_LABEL: Record<string, string> = {
   kill: "Atacar", ambush: "Emboscar", blackmail: "Chantajear", distract: "Distraer", check: "Consultar",
@@ -21,54 +55,6 @@ const ABILITY_LABEL: Record<string, string> = {
   interrogate: "Interrogar", investigate: "Investigar", watch: "Vigilar", track: "Rastrear", bug: "Espiar",
   vision: "Ver visión", heal: "Curar", protect: "Proteger", execute: "Ejecutar", jail: "Encarcelar",
   seance: "Sesión", reveal: "Revelarme", raise: "Alzar", alert: "Ponerme en alerta", transport: "Transportar",
-  trap: "Colocar trampa", shoot: "Disparar",
+  trap: "Colocar trampa", shoot: "Disparar", vest: "Chaleco antibalas",
 };
 export const abilityLabel = (key: string) => ABILITY_LABEL[key] ?? key;
-
-const VERDICT = { guilty: "culpable", innocent: "inocente" } as const;
-const CAUSE: Record<string, string> = {
-  mafia: "ha sido asesinado por la Mafia", shot: "ha sido abatido a tiros", execute: "ha sido ejecutado",
-  ambush: "ha sido emboscado", veteran: "ha sido abatido por un Veterano", trap: "ha caído en una trampa",
-  crusade: "ha sido abatido por el Cruzado", bodyguard: "ha muerto en un duelo con un Guardaespaldas",
-  guilt: "se ha quitado la vida por culpa",
-};
-const FACTION_WIN = { town: "¡Gana el pueblo!", mafia: "¡Gana la Mafia!" } as const;
-
-/** Frase en español para un evento, o null si no se muestra en el registro. `nick` resuelve ids. */
-export function eventLine(e: GameEvent, nick: (id: string) => string): string | null {
-  const p = e.payload;
-  switch (e.type) {
-    case "phase.started":
-      return p.phase === "night" ? "Cae la noche…" : p.phase === "discussion" ? `Día ${p.dayNumber}: a hablar` : null;
-    case "vote.cast":
-      return p.targetId ? `${nick(p.voterId)} vota a ${nick(p.targetId)}` : `${nick(p.voterId)} se abstiene`;
-    case "trial.started":
-      return `${nick(p.defendantId)} va a juicio`;
-    case "judgement.cast":
-      return null;
-    case "trial.verdict":
-      return `${nick(p.defendantId)} es declarado ${VERDICT[p.verdict as keyof typeof VERDICT]}`;
-    case "player.hanged":
-      return `${nick(p.playerId)} ha sido ahorcado`;
-    case "player.killed":
-      return `${nick(p.playerId)} ${CAUSE[p.cause] ?? "ha muerto"}`;
-    case "night.resolved":
-      return "La noche termina";
-    case "investigation.result":
-      return `Resultado de tu investigación: ${p.result}`;
-    case "chat.message":
-      return `${nick(p.senderId)}: ${p.text}`;
-    case "game.ended":
-      return FACTION_WIN[p.winner as keyof typeof FACTION_WIN] ?? "Fin de la partida";
-    case "attack.prevented":
-      return null;
-    case "night.action.blocked":
-      return "Tu acción fue bloqueada esta noche";
-    case "player.jailed":
-      return "Has sido encarcelado";
-    case "player.blackmailed":
-      return "Estás silenciado durante el día";
-    default:
-      return null;
-  }
-}

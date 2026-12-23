@@ -103,22 +103,73 @@ Orden de resolución, por prioridad de `roles.priority` (menor primero), y desem
 
 Lo confirmaré en `Abilities (ToS)` y en las páginas de cada rol antes de cerrar `phases/night/resolve.ts`.
 
+## Transiciones de fase
+
+Las transiciones las decide `phases/machine.ts` cuando vence el temporizador de la fase (`timer.expired`). Los tiempos vienen de `phase_timings` (ver `docs/GDD.md` §5.3).
+
+| Fase actual | Siguiente | Notas |
+|---|---|---|
+| `day_1` | `night` (día 1) | Solo charla. No hay votación ni juicios el día 1 (wiki: Phases, "Day (Only on D1)") |
+| `discussion` | `voting` | |
+| `voting` | `defense` si hay candidato a juicio y quedan juicios; si no, `night` | Máximo 3 juicios por día. Al tercero, el día termina |
+| `defense` | `judgement` | Solo habla el acusado |
+| `judgement` | `last_words` si es condena; si no, `voting` (si quedan juicios) o `night` | Condena = más votos de culpable que de inocente. Empate = inocente |
+| `last_words` | `night` | |
+| `night` | `discussion` del día siguiente, o `ended` | Se resuelve la noche y después se comprueba la victoria |
+
+Tras cada transición se comprueba la victoria (`rules/victory.ts`). Si la partida termina, no se programa ningún temporizador.
+
 ## Tests
 
 | Fichero | Qué cubre |
 |---|---|
 | `rng.test.ts` | Semilla reproducible, límites, barajado sin mutar |
-| `voting.test.ts` | Tabla de votos de la wiki (13 casos), abstenciones, empate |
+| `voting.test.ts` | Tabla de votos de la wiki, abstenciones, empate |
 | `victory.test.ts` | Victoria de pueblo y mafia, jugadores desconectados |
 | `visibility.test.ts` | Público, mafia viva, muertos, privado y orden de proyección |
 | `replay.test.ts` | Snapshot sin repetir eventos |
-| `roles-registry.test.ts` | 30 roles del MVP registrados, con su bando del catálogo |
+| `roles-registry.test.ts` | Roles del MVP registrados, con su bando del catálogo |
+| `setup.test.ts` | Reparto de roles, límites de jugadores y arranque en día 1 |
+| `day.test.ts` | Votación, veredictos y habilidades de día |
+| `night.test.ts` | Acciones nocturnas, bloqueos, protecciones e información |
+| `phaseFlow.test.ts` | Transiciones de fase, incluido el día 1 sin votación |
+| `simulation.test.ts` | Partidas con decisiones aleatorias legales hasta el final |
+| `helpers/catalogSmoke.test.ts` | El catálogo carga y tiene todos los roles |
 
-Estado actual: **6 ficheros, 37 tests en verde**, con TypeScript 7.0.2 y Vitest 5.0.3.
+Estado actual: **12 ficheros, 89 tests en verde**, con TypeScript 7.0.2 y Vitest 5.0.3.
 
-## Supuestos pendientes de verificar
+## Supuestos
 
-- Desempate en la votación de juicio: el motor lo trata como "nadie va a juicio". La wiki solo lo menciona para el veredicto de inocente (`Hanging (ToS)`).
-- Qué fase viene tras las últimas palabras de un juicio con condena (`Phases`).
-- Orden de resolución nocturna y desempate por asiento (ver arriba).
+Estado de cada supuesto según la wiki de Town of Salem (ToS 1).
+
+**Verificados**
+- Empate en el veredicto de juicio = inocente, el día sigue (`Hanging (ToS)`).
+- Tras un veredicto de inocente, la votación continúa con el tiempo que le quedaba (`Hanging (ToS)`). El servidor lo calcula en `application/timing.ts`; el motor no conoce el tiempo.
+- Día 1: solo charla, sin votación ni juicios; después, noche 1 (`Phases`).
+- El Jailor puede encarcelar el día 1 (ficha del Jailor).
+- El Mayor puede revelarse el día 1 (logro "Reveal yourself as Mayor on day 1").
+- El Jailor no puede ejecutar en la primera noche (ficha del Jailor). Corregido: el motor lo rechaza.
+- El Jailor que ejecuta a un Town pierde sus ejecuciones restantes (Jailor.md:45, 184, 294). `phases/night/pipeline.ts` marca `noExecute` al Jailor cuando su ejecución mata a un Town, y `phases/night/collect.ts` rechaza las siguientes. Prueba: `packages/engine/test/jailor.test.ts`, "tras ejecutar a un Town, no puede volver a ejecutar". Corregido en el lote 9 (K7): antes figuraba como pendiente.
+
+**Sin verificar (abiertos)**
+- Empate en la votación de juicio = nadie va a juicio (`rules/voting.ts`).
+- Quien no emite veredicto cuenta como inocente (`phases/machine.ts`).
+- Desempate por asiento en el orden de las acciones nocturnas (`rules/priority.ts`).
+- Chat público abierto para todos durante el juicio (`rules/chat.ts`).
+
+**Pendiente de implementar**
 - Victoria 1 contra 1 (fuera del MVP).
+
+## Comandos y eventos de la fase de la vista de juego
+
+- `night.action.cancel`: cancela la acción de esta noche. Evento `night.action.cancelled`, visible para la Mafia si quien cancela es de la Mafia y privado en otro caso.
+- `will.write`: escribe o cambia la última voluntad (máximo 400 caracteres, vacío la borra; Last_Will_ToS.md:7), solo mientras se vive. Evento `will.written`, privado. Al morir o ser ahorcado, `player.killed` y `player.hanged` llevan el testamento (`will`), salvo que el jugador haya sido limpiado.
+- `death.note.write` (`actorId`, `victimId`, `note`): cambia la nota de muerte que dejó el asesino (máximo 400 caracteres, Death_Note_ToS.md:15; vacía la quita). Solo la escribe el asesino que hizo la muerte (su `authorId`), y solo si sigue vivo (decisión del usuario: un asesino muerto no la cambia; la wiki es ambigua, Death_Note_ToS.md:13, :17), y solo en la mañana en que se anuncia la víctima (Death_Note_ToS.md:17): fase `day_1` o `discussion` con `dayNumber` igual a la mañana del anuncio (la noche + 1). El motor no tiene fase de anuncio, así que la ventana es la charla de esa mañana, no solo el momento del anuncio. Evento `death.note.written`, público. La autoría va en `death.note.authored`, privado al asesino, cuando la Mafia mata (`player.killed` sigue llevando la nota pública). El servidor rechaza un `actorId` que no sea el del token (`submitCommand.ts`, `actorOf`).
+- `night.action.submitted` lleva `mafiaTeam`: si quien actúa es de la Mafia, la decisión la ven los miembros vivos de la Mafia.
+- Roles pasivos (`passive: true` en el handler): reciben su efecto cada noche sin elegir nada. Hoy solo la Psíquica.
+- `night.action` admite `choice`: la elección de la habilidad (mensaje del Hypnotist, rol del Forger). Si la habilidad define `choices` y no llega una opción válida, se rechaza. `night.action.submitted` la guarda.
+- `chat.send` canal `seance`: la sesión de Médium. Solo de noche, entre el Médium muerto y el vivo que eligió (dos eventos, con audiencia cada uno; el vivo ve al Médium como "Médium").
+- Habilidades `deadOnly` (Medium): solo las usa un jugador muerto, y los vivos no las ven ni pueden elegirlas. No crean visitas. La sesión del Médium es de día (`dayAbilities`): queda como acción de la noche siguiente, el objetivo recibe el aviso al empezar la noche, y la sesión se cierra al amanecer.
+- Evento `hypnosis.message` (privado al objetivo, al terminar la noche), `will.forged` (privado al Forger; el rol falso aparece en `player.killed` y `player.hanged`) y `role.promoted` (visible a la Mafia viva).
+- Ascenso: `phases/promotion.ts`. Si no queda ningún Godfather ni Mafioso vivo, el Mafioso de apoyo vivo con menor asiento pasa a Mafioso. Se comprueba al final de la noche (`night.resolved`) y al ahorcar a alguien.
+- Retributionist: la resurrección es la marca `zombied` del zombi; el zombi no puede volver a usarse.

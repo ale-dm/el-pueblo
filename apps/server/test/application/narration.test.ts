@@ -11,7 +11,7 @@ const roleOf = (key: string) => ({ godfather: "Godfather", doctor: "Doctor" })[k
 describe("hechos para el narrador", () => {
   it("usa solo eventos públicos: lo privado nunca llega al narrador", () => {
     const events: GameEventEnvelope[] = [
-      { seq: 1, type: "investigation.result", payload: { investigatorId: "a", targetId: "b", result: "suspicious" }, visibility: "private", audiencePlayerId: "a" },
+      { seq: 1, type: "investigation.result", payload: { investigatorId: "a", targetId: "b", result: "suspicious", check: "suspicious" }, visibility: "private", audiencePlayerId: "a" },
       { seq: 2, type: "attack.prevented", payload: { victimId: "b", protectorId: "c" }, visibility: "private", audiencePlayerId: "c" },
       { seq: 3, type: "night.resolved", payload: { dayNumber: 1 }, visibility: "public", audiencePlayerId: null },
     ];
@@ -21,7 +21,7 @@ describe("hechos para el narrador", () => {
 
   it("una noche con muertes recoge el nombre, la causa y el rol revelado", () => {
     const events: GameEventEnvelope[] = [
-      { seq: 1, type: "player.killed", payload: { playerId: "b", cause: "mafia", roleKey: "doctor" }, visibility: "public", audiencePlayerId: null },
+      { seq: 1, type: "player.killed", payload: { playerId: "b", cause: "mafia", roleKey: "doctor", will: null }, visibility: "public", audiencePlayerId: null },
       { seq: 2, type: "night.resolved", payload: { dayNumber: 2 }, visibility: "public", audiencePlayerId: null },
     ];
     expect(factsFromEvents(events, nickOf, roleOf)).toEqual([
@@ -72,16 +72,14 @@ describe("narración durante una partida", () => {
     const godfather = roster.find((p) => p.roleKey === "godfather")!;
     const godToken = players.find((p) => p.playerId === godfather.id)!.token;
     const victim = roster.find((p) => p.faction === "town")!;
-    const tick = () => app.services.submitCommand({ matchId: host.matchId, token: host.token, command: { type: "timer.expired" } });
+    const tick = () => app.services.advance(host.matchId);
 
-    await tick(); // día 1 → discusión
-    await tick(); // discusión → votación
-    await tick(); // votación → noche
+    await tick(); // día 1 → noche 1 (sin votación en el día 1)
     await app.services.submitCommand({
       matchId: host.matchId, token: godToken,
       command: { type: "night.action", actorId: godfather.id, ability: "kill", targetId: victim.id },
     });
-    await tick(); // noche resuelta
+    await tick(); // noche 1 resuelta
 
     await app.services.drainNarrations();
     const stored = await app.narrations.listByMatch(host.matchId);

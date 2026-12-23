@@ -17,7 +17,15 @@ export interface PublicPlayer {
   nick: string;
   status: "alive" | "dead" | "disconnected";
   connected: boolean;
+  /** Lo controla el servidor: juega solo. */
+  isBot: boolean;
+  /** Compañero de Mafia visible para quien mira. */
+  ally: boolean;
+  /** Rol del compañero de Mafia (solo para otra Mafia, y vivo; el muerto va en revealedRoleKey). */
+  allyRoleKey: string | null;
   revealedRoleKey: string | null;
+  /** Mayor revelado: público. Ni él susurra ni le susurran. */
+  mayorRevealed: boolean;
 }
 
 export interface MatchView {
@@ -28,6 +36,13 @@ export interface MatchView {
   dayNumber: number;
   defendantId: string | null;
   winner: "town" | "mafia" | null;
+  /** Fin del temporizador de la fase actual (ISO), o null. */
+  phaseEndsAt: string | null;
+  /** Fin de la elección de nombres (sala de espera), o null. */
+  namingEndsAt: string | null;
+  /** Roles que hay en la partida, con su grupo (alineamiento). Público. */
+  rolesInGame: Array<{ key: string; alignment: string | null }>;
+  rolePool: Array<{ key: string; alignment: string | null; attack: string | null; defense: string | null }>;
   players: PublicPlayer[];
   votes: Record<string, string | null>;
   verdicts: Record<string, "guilty" | "innocent">;
@@ -41,10 +56,26 @@ export interface MatchView {
     faction: "town" | "mafia" | null;
     roleSummary: string | null;
     flags: Record<string, boolean>;
-    nightAction: { ability: string; targetId: string | null } | null;
-    nightAbilities: Array<{ key: string; target: "player" | "none" | "two"; usesLeft: number | null }>;
+    /** Cuerpos que el Retributionist ya ha usado (wiki: Retributionist.md:204). Vacío para los demás roles. */
+    usedBodies: string[];
+    nightAction: { ability: string; targetId: string | null; secondTargetId?: string | null; choice?: string | null; note?: string; forgedWill?: string } | null;
+    /** Sesión de Médium esta noche: "medium" (la abre el Médium muerto) o "target" (el vivo elegido). */
+    seance: "medium" | "target" | null;
+    /** Solo para el Médium con sesión: si su objetivo es de la Mafia y si está encarcelado o es el Jailor (wiki: Medium.md:217-219). */
+    seanceTarget: { mafia: boolean; jail: boolean } | null;
+    /** Tu última voluntad. */
+    will: string | null;
+    /** Grupo del rol (p. ej. town_support). */
+    alignment: string | null;
+    /** Canal con el prisionero: "jailor" si encarcelas a alguien, "prisoner" si te han encarcelado. */
+    jail: "jailor" | "prisoner" | null;
+    /** Ataque y defensa del catálogo (texto con condiciones). */
+    attack: string | null;
+    defense: string | null;
+    /** Habilidades de noche: de vivo, o solo las de muerto (Medium). `choices`: opciones de la habilidad. */
+    nightAbilities: Array<{ key: string; target: "player" | "none" | "two"; usesLeft: number | null; choices: string[] | null; deadOnly: boolean; deathNote: boolean; defaultChoice: string | null; writesWill: boolean }>;
     dayAbilities: Array<{ key: string; target: "player" | "none"; oncePerDay: boolean; usesLeft: number | null }>;
   };
 }
 
-export type Channel = "public" | "mafia" | "dead";
+export type Channel = "public" | "mafia" | "dead" | "whisper" | "jail" | "seance";

@@ -31,3 +31,80 @@ export const ROLE_BLURB: Record<string, string> = {
   veteran: "Te pones en alerta (tres veces): atacas a quien te visite y no puedes ser bloqueado.",
   vigilante: "Disparas a alguien (tres veces). Si es del pueblo, tú también mueres.",
 };
+
+/** Nombres de los roles, en inglés como en Town of Salem. La interfaz sigue en español. */
+export const ROLE_NAMES: Record<string, string> = {
+  ambusher: "Ambusher",
+  blackmailer: "Blackmailer",
+  bootlegger: "Bootlegger",
+  consigliere: "Consigliere",
+  disguiser: "Disguiser",
+  forger: "Forger",
+  framer: "Framer",
+  godfather: "Godfather",
+  hypnotist: "Hypnotist",
+  janitor: "Janitor",
+  mafioso: "Mafioso",
+  bodyguard: "Bodyguard",
+  crusader: "Crusader",
+  doctor: "Doctor",
+  investigator: "Investigator",
+  jailor: "Jailor",
+  lookout: "Lookout",
+  mayor: "Mayor",
+  medium: "Medium",
+  psychic: "Psychic",
+  retributionist: "Retributionist",
+  sheriff: "Sheriff",
+  spy: "Spy",
+  tavern_keeper: "Tavern Keeper",
+  tracker: "Tracker",
+  transporter: "Transporter",
+  trapper: "Trapper",
+  vampire_hunter: "Vampire Hunter",
+  veteran: "Veteran",
+  vigilante: "Vigilante",
+};
+
+/** Nombre a mostrar de un rol; si no se conoce, la clave. */
+export const roleName = (roleKey: string | null | undefined): string | null =>
+  roleKey ? ROLE_NAMES[roleKey] ?? roleKey : null;
+
+/** Nombre en inglés de cualquier rol de la wiki; si no está en ROLE_NAMES, la clave con mayúsculas ("Serial Killer"). */
+export function roleNameEn(key: string): string {
+  return ROLE_NAMES[key] ?? key.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+}
+
+/** Grupos de roles (alineamientos) con el nombre de ToS: "Town (Support)", "Mafia (Deception)". */
+export const ALIGNMENT_NAMES: Record<string, { faction: string; name: string }> = {
+  town_investigative: { faction: "Town", name: "Investigative" },
+  town_protective: { faction: "Town", name: "Protective" },
+  town_killing: { faction: "Town", name: "Killing" },
+  town_support: { faction: "Town", name: "Support" },
+  mafia_killing: { faction: "Mafia", name: "Killing" },
+  mafia_support: { faction: "Mafia", name: "Support" },
+  mafia_deception: { faction: "Mafia", name: "Deception" },
+};
+
+/** Orden de los grupos en la lista: primero el pueblo, después la Mafia. */
+export const ALIGNMENT_ORDER = Object.keys(ALIGNMENT_NAMES);
+
+/** Cómo se escribe un alineamiento, como en ToS. Null si no se conoce. */
+export function alignmentLabel(key: string | null | undefined): string | null {
+  const a = key ? ALIGNMENT_NAMES[key] : undefined;
+  return a ? `${a.faction} (${a.name})` : null;
+}
+
+/** Niveles de ataque y defensa en español. Se traduce el nivel base; las condiciones se omiten. */
+const LEVEL_ES: Record<string, string> = {
+  None: "Ninguno",
+  Basic: "Básico",
+  Powerful: "Potente",
+  Unstoppable: "Imparable",
+  Invincible: "Invencible",
+};
+export function levelEs(level: string | null | undefined): string | null {
+  if (!level) return null;
+  const base = level.split(" (")[0]!.trim();
+  return LEVEL_ES[base] ?? base;
+}

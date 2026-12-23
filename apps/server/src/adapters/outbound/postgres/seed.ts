@@ -110,6 +110,8 @@ async function seedCatalogTables(tx: any, dir: string) {
     }
   }
 
+  // Catálogo puro: se reemplaza entero para que no sobrevivan modos retirados (p. ej. los de ToS2).
+  await tx.delete(s.phaseTimings);
   await upsertRows(tx, s.phaseTimings, [s.phaseTimings.mode, s.phaseTimings.phase], load<any>("phase_timings").map((p) => ({
     mode: p.mode, phase: p.phase, seconds: p.seconds, sortOrder: p.sort_order,
   })));
@@ -146,7 +148,7 @@ async function seedWikiPages(tx: any, gz: Buffer, textIndex: { title: string }[]
       wikitext: string; categories: string[];
     };
     const redirect = /^\s*#REDIRECT\s*\[\[([^\]|#]+)/i.exec(r.wikitext);
-    const tag = /\((ToS 2|ToS2|TiS|BToS1|BToS2|ToS)\)\s*$/.exec(r.title);
+    const tag = /\((TiS|BToS1|BToS2|ToS)\)\s*$/.exec(r.title);
     const row = {
       title: r.title,
       pageId: r.pageid ?? null,

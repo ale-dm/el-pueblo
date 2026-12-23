@@ -1,8 +1,9 @@
+import { assertStorable } from "../../../application/events/storable.js";
 import { and, asc, eq, inArray, max } from "drizzle-orm";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import type { FactionKey, GameEventEnvelope } from "@el-pueblo/engine";
 import { ConcurrencyError } from "../../../application/errors.js";
-import type { EventLog, MatchRecord, MatchStatus, MatchStore, NarrationRecord, NarrationStore, PlayerRecord, PlayerStore, PushSubscriptionRecord, PushSubscriptionStore } from "../../../application/ports.js";
+import type { EventLog, MatchRecord, MatchStatus, MatchStore, NarrationRecord, NarrationStore, PlayerRecord, PlayerStore, PushSubscriptionRecord, PushSubscriptionStore, TimedEvent } from "../../../application/ports.js";
 import * as s from "./schema.js";
 
 /** Cualquier driver de drizzle para PostgreSQL (postgres-js en producción, PGlite en tests). */
@@ -19,6 +20,8 @@ const toMatch = (row: MatchRow): MatchRecord => ({
   config: row.config as Record<string, unknown>,
   engineVersion: row.engineVersion,
   createdAt: row.createdAt,
+  endedAt: row.endedAt ?? null,
+  namingEndsAt: row.namingEndsAt ?? null,
 });
 
 /** Los jugadores no guardan usos ni marcas: se reconstruyen desde los eventos. */
@@ -35,6 +38,7 @@ const toPlayer = (row: PlayerRow): PlayerRecord => ({
   usesLeft: {},
   flags: {},
   tokenHash: row.reconnectTokenHash,
+  isBot: row.isBot,
 });
 
 export class PgMatchStore implements MatchStore {
@@ -49,6 +53,7 @@ export class PgMatchStore implements MatchStore {
       config: match.config,
       engineVersion: match.engineVersion,
       createdAt: match.createdAt,
+      namingEndsAt: match.namingEndsAt ?? null,
     });
   }
 
@@ -74,8 +79,18 @@ export class PgMatchStore implements MatchStore {
   async update(match: MatchRecord) {
     await this.db
       .update(s.matches)
-      .set({ status: match.status, config: match.config, endedAt: match.status === "finished" ? new Date() : null })
+      .set({
+        status: match.status,
+        config: match.config,
+        endedAt: match.status === "finished" ? new Date() : null,
+        namingEndsAt: match.namingEndsAt ?? null,
+      })
       .where(eq(s.matches.id, match.id));
+  }
+
+  async delete(id: string) {
+    // Las tablas hijas (jugadores, eventos, narraciones, suscripciones) se borran en cascada.
+    await this.db.delete(s.matches).where(eq(s.matches.id, id));
   }
 }
 
@@ -94,6 +109,7 @@ export class PgPlayerStore implements PlayerStore {
       deathReason: player.deathReason,
       reconnectTokenHash: player.tokenHash,
       connected: player.connected,
+      isBot: player.isBot ?? false,
     });
   }
 
@@ -119,6 +135,7 @@ export class PgPlayerStore implements PlayerStore {
     await this.db
       .update(s.matchPlayers)
       .set({
+        nick: player.nick,
         roleKey: player.roleKey,
         faction: player.faction,
         status: player.status,
@@ -159,8 +176,18 @@ export class PgEventLog implements EventLog {
     return rows.map(toEnvelope);
   }
 
+  async readTimed(matchId: string): Promise<TimedEvent[]> {
+    const rows = await this.db
+      .select()
+      .from(s.events)
+      .where(eq(s.events.matchId, matchId))
+      .orderBy(asc(s.events.seq));
+    return rows.map((row) => ({ event: toEnvelope(row), at: row.createdAt }));
+  }
+
   async append(matchId: string, expectedLastSeq: number, events: GameEventEnvelope[]) {
     if (events.length === 0) return;
+    assertStorable(events);
     await this.db.transaction(async (tx) => {
       // Bloquea la fila de la partida: las escrituras de una misma partida quedan en serie.
       await tx.select({ id: s.matches.id }).from(s.matches).where(eq(s.matches.id, matchId)).for("update");
@@ -230,6 +257,14 @@ export class PgPushSubscriptionStore implements PushSubscriptionStore {
 
   async remove(endpoint: string) {
     await this.db.delete(s.pushSubscriptions).where(eq(s.pushSubscriptions.endpoint, endpoint));
+  }
+
+  async removeByMatch(matchId: string) {
+    const players = this.db
+      .select({ id: s.matchPlayers.id })
+      .from(s.matchPlayers)
+      .where(eq(s.matchPlayers.matchId, matchId));
+    await this.db.delete(s.pushSubscriptions).where(inArray(s.pushSubscriptions.matchPlayerId, players));
   }
 
   async listByMatch(matchId: string) {

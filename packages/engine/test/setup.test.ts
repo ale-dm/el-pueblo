@@ -12,7 +12,7 @@ function lobby(n: number): GameState {
   }));
   return {
     matchId: "m", engineVersion: "test", phase: "day_1", dayNumber: 1, seq: 0, winner: null, players,
-    trialsToday: 0, votes: {}, verdicts: {}, defendantId: null, nightActions: {}, traps: {}, dayActionDay: {},
+    trialsToday: 0, votes: {}, verdicts: {}, defendantId: null, nightActions: {}, traps: {}, dayActionDay: {}, wills: {}, jailedBy: {}, forgeries: {}, lastDeathDay: 0,
   };
 }
 
@@ -33,6 +33,13 @@ describe("arranque de partida", () => {
     const roles = buildRoleList(15, catalog, createRng(3));
     expect(roles.filter((k) => catalog.roles.get(k)?.faction === "mafia")).toHaveLength(4);
     expect(roles).toHaveLength(15);
+  });
+
+  it("el Vampire Hunter no sale: no hay Vampiros en el MVP (A1)", () => {
+    expect(catalog.roles.get("vampire_hunter")?.mvp).toBe(false);
+    for (let seed = 1; seed <= 50; seed++) {
+      expect(buildRoleList(15, catalog, createRng(seed))).not.toContain("vampire_hunter");
+    }
   });
 
   it("los roles únicos no se repiten", () => {

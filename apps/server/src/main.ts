@@ -1,6 +1,10 @@
 import { fileURLToPath } from "node:url";
 import { startServer } from "./server.js";
 
+// Red de seguridad: un fallo en una partida no debe tumbar todas las salas. Se registra con su traza; los temporizadores
+// ya registran sus errores con la partida (ver application/events/timerTask.ts). Revisar cada error que llegue aquí.
+process.on("unhandledRejection", (reason) => console.error("[server] rechazo sin manejar (el proceso sigue):", reason));
+
 const env = process.env;
 const databaseUrl = env.DATABASE_URL;
 if (!databaseUrl) {
@@ -23,7 +27,13 @@ const server = await startServer({
     : undefined,
   engineVersion: env.ENGINE_VERSION ?? "0.1.0",
   chatMessagesPerTenSeconds: Number(env.CHAT_MESSAGES_PER_10S ?? 5),
+  botSecret: env.BOT_SECRET || undefined,
+  retention: {
+    lobbyTtlHours: Number(env.LOBBY_TTL_HOURS ?? 24),
+    finishedRetentionDays: Number(env.RETENTION_FINISHED_DAYS ?? 30),
+  },
 });
+if (!env.BOT_SECRET) console.error("[server] BOT_SECRET no definido: los bots dejarán de responder tras un reinicio.");
 console.log(`[server] escuchando en ${env.PORT ?? 3000}; partidas en curso reprogramadas: ${server.recovered}`);
 
 const stop = async () => {
