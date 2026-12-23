@@ -5,6 +5,13 @@ Seguimiento de los commits posteriores a `11b1e13`, el último commit que llegó
 Agrupación: desde el lote 3, el mensaje del commit trae la letra del lote (D, E, F, G, H, I, K, L, N, M, P) y cada lote cierra con un commit `Docs: estado de los roles ... tras el lote N`. Los lotes 1 y 2 no están etiquetados en los mensajes: su agrupación es un supuesto por posición en el historial (lote 1 = primeros 20 commits; lote 2 = del 21 al 33, con el docs de fa4fecc). Ver `docs/ROLES_STATUS.md` para el detalle por ítem.
 
 
+## 2026-12-23 (sistema de agentes y guías)
+
+- `AGENTS.md`, skills y agente `programador`: Claude orquesta desde T3 Code y DeepSeek programa.
+- `CONTRIBUTING.md`, plantillas de issues y PR, y la rama `developer` para integrar.
+- `docs/SIGUIENTES_PASOS.md` y `docs/planificacion/`: estado, errores, deuda y tareas a mano.
+- `README.md` y CI con el check `test`.
+
 ## Empates, reparto de muertes y legibilidad de noche
 
 - Motor: empate por aniquilación (si no queda nadie vivo, no gana el pueblo; wiki: Victory_ToS, Wipeout). Antes el pueblo ganaba ahí.
